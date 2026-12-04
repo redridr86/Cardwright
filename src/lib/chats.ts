@@ -1,5 +1,5 @@
 import { cardFromUnknown, cloneCard, type CharacterCard } from "@/lib/card";
-import { chatSummaryFrom, type ChatSummary, type KnowledgeMode, type MemoryFact, type ReplyMode, type TrackerRow } from "@/lib/chat";
+import { chatSummaryFrom, factsFromText, type ChatSummary, type KnowledgeMode, type MemoryFact, type ReplyMode, type TrackerRow } from "@/lib/chat";
 import { readTurnSwipes } from "@/lib/swipes";
 import type { ChatMember, ChatTurn } from "@/lib/studio-store";
 import { vaultDelete, vaultGet, vaultList, vaultPut } from "@/lib/vault";
@@ -30,6 +30,7 @@ export type SavedChat = ChatHead & {
   knowledgeLimit: number;
   authorNote: string;
   authorDepth: number;
+  revision: number;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,7 +80,7 @@ export function savedChatFrom(raw: unknown, id: string): SavedChat | null {
     cast: castFrom(raw.cast, card, cardKey),
     speakerId: typeof raw.speakerId === "string" ? raw.speakerId : cardKey,
     replyMode: mode,
-    facts: factsFrom(raw.facts),
+    facts: raw.facts === undefined ? factsFromText(card.longMemory ?? "") : factsFrom(raw.facts),
     ltm: raw.ltm !== false,
     tracker: trackerFrom(raw.tracker),
     track: raw.track !== false,
@@ -87,6 +88,7 @@ export function savedChatFrom(raw: unknown, id: string): SavedChat | null {
     knowledgeLimit: typeof raw.knowledgeLimit === "number" ? Math.max(5, Math.min(80, Math.round(raw.knowledgeLimit))) : 30,
     authorNote: typeof raw.authorNote === "string" ? raw.authorNote : "",
     authorDepth: typeof raw.authorDepth === "number" ? Math.max(0, Math.min(12, Math.round(raw.authorDepth))) : 2,
+    revision: typeof raw.revision === "number" && Number.isFinite(raw.revision) ? Math.max(0, Math.round(raw.revision)) : 0,
   };
 }
 
@@ -127,6 +129,36 @@ function castFrom(raw: unknown, card: CharacterCard, cardKey: string | null): Ch
     });
   }
   return members.length ? members : [{ id: cardKey || "primary", card }];
+}
+
+export type ChatSession = {
+  memory: string;
+  facts: MemoryFact[];
+  ltm: boolean;
+  tracker: TrackerRow[];
+  track: boolean;
+  authorNote: string;
+  authorDepth: number;
+  revision: number;
+};
+
+function trackerHasDetail(rows: TrackerRow[]) {
+  return rows.some((row) => row.where.trim() || row.doing.trim() || row.present === false);
+}
+
+/** Keep the newer chat session. A tied revision keeps a saved value, and fills gaps from the live one. */
+export function preferChatSession(live: ChatSession, saved: ChatSession): ChatSession {
+  if ((live.revision ?? 0) > (saved.revision ?? 0)) return { ...live };
+  return {
+    revision: Math.max(live.revision ?? 0, saved.revision ?? 0),
+    memory: saved.memory.trim() ? saved.memory : live.memory,
+    facts: saved.facts.length ? saved.facts : live.facts,
+    ltm: (saved.revision ?? 0) > 0 || saved.facts.length > 0 || saved.memory.trim() ? saved.ltm : live.ltm,
+    tracker: trackerHasDetail(saved.tracker) || !trackerHasDetail(live.tracker) ? saved.tracker : live.tracker,
+    track: trackerHasDetail(saved.tracker) || (saved.revision ?? 0) > 0 ? saved.track : live.track,
+    authorNote: saved.authorNote.trim() ? saved.authorNote : live.authorNote,
+    authorDepth: saved.authorNote.trim() || (saved.revision ?? 0) > (live.revision ?? 0) ? saved.authorDepth : live.authorDepth,
+  };
 }
 
 export function chatHead(chat: SavedChat): ChatHead {

@@ -65,6 +65,7 @@ function snapshotChat(): SavedChat | null {
     knowledgeLimit: state.chatKnowledgeLimit,
     authorNote: state.chatAuthorNote,
     authorDepth: state.chatAuthorDepth,
+    revision: state.chatRevision ?? 0,
   };
 }
 
@@ -168,19 +169,26 @@ export function ChatTab({ cards, personas, onOpenLibrary }: { cards: ShelfItem[]
 
   useEffect(() => {
     if (!chatCard || !chatId) return;
-    const handle = window.setTimeout(() => {
-      const state = useStudio.getState();
-      if (!state.chatCard || !state.chatId) return;
-      const saved = snapshotChat();
-      if (!saved) return;
+    const saved = snapshotChat();
+    if (!saved) return;
+    let wrote = false;
+    const write = () => {
+      if (wrote) return;
+      wrote = true;
       void saveChat(saved)
         .then(() => {
           const rest = useStudio.getState().chatIndex.filter((item) => item.id !== saved.id);
-          setChatIndex([{ id: saved.id, title: saved.title, cardName: saved.cardName, updatedAt: saved.updatedAt }, ...rest]);
+          setChatIndex([{ id: saved.id, title: saved.title, cardName: saved.cardName, updatedAt: Date.now() }, ...rest]);
         })
-        .catch(() => undefined);
-    }, 600);
-    return () => window.clearTimeout(handle);
+        .catch(() => {
+          wrote = false;
+        });
+    };
+    const handle = window.setTimeout(write, 600);
+    return () => {
+      window.clearTimeout(handle);
+      write();
+    };
   }, [
     chatCard,
     chatId,
@@ -925,6 +933,7 @@ export function ChatTab({ cards, personas, onOpenLibrary }: { cards: ShelfItem[]
         {chatCard ? (
           <section className="rounded-lg border border-border bg-surface p-3">
             <h2 className="font-display text-lg font-semibold">Colors in this chat</h2>
+          <p className="mt-1 text-xs text-muted">Saved with this chat, and kept on the character.</p>
             {displayCast.length > 1 ? (
               <label htmlFor="colorFor" className="mt-2 block text-xs font-semibold tracking-wide text-muted uppercase">
                 Character

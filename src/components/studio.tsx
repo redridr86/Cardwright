@@ -28,7 +28,7 @@ import {
 } from "@/lib/images";
 import { explainFetchError, generateCard, isDesktopHost, probeKobold, rewriteField } from "@/lib/kobold";
 import { appearancePrompt } from "@/lib/novelai";
-import { DEFAULT_THEME } from "@/lib/look";
+import { BUILD_LABEL } from "@/lib/build";
 import { ChatColors } from "@/components/chat-colors";
 import { ContextMenu } from "@/components/context-menu";
 import { MenuBar } from "@/components/menu-bar";
@@ -50,9 +50,9 @@ import {
   saveSettingsFile,
   writeAutoSettings,
 } from "@/lib/app-settings";
-import { applyTheme } from "@/lib/look";
+import { applyTheme, DEFAULT_THEME } from "@/lib/look";
 import { lorebookFromUnknown } from "@/lib/lore";
-import { loadChat, loadChatHeads } from "@/lib/chats";
+import { loadChat, loadChatHeads, preferChatSession } from "@/lib/chats";
 import { onCommand } from "@/lib/commands";
 import { buildCharacterPng, readCharacterPng } from "@/lib/png-card";
 import { chooseDownloadFolder, saveNamedFile } from "@/lib/save-file";
@@ -91,6 +91,16 @@ async function saveBlob(filename: string, blob: Blob) {
   const saved = await saveNamedFile(filename, blob);
   if (!saved) return false;
   return true;
+}
+
+function lookFilled(card: { chatLook?: { nameColor?: string; dialogueColor?: string; boxColor?: string } } | null | undefined) {
+  const look = card?.chatLook;
+  return Boolean(look && (look.nameColor || look.dialogueColor || look.boxColor));
+}
+
+function mergeTurnImages<T extends { id: string; image?: string | null }>(live: T[], saved: { id: string; image?: string | null }[]) {
+  const images = new Map(saved.map((turn) => [turn.id, turn.image]));
+  return live.map((turn) => (turn.image ? turn : { ...turn, image: images.get(turn.id) ?? turn.image ?? null }));
 }
 
 function withImportedLore(raw: unknown) {
@@ -143,6 +153,10 @@ export function Studio() {
   const startChat = useStudio((s) => s.startChat);
 
   const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    document.title = `Cardwright · ${BUILD_LABEL}`;
+  }, []);
   const [settingsReady, setSettingsReady] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -212,8 +226,58 @@ export function Studio() {
       });
       const currentId = useStudio.getState().chatId;
       if (currentId) {
+        const live = useStudio.getState();
         const saved = await loadChat(currentId);
-        if (!cancel && saved) useStudio.getState().openSavedChat(saved);
+        if (!cancel && saved && live.chatId === saved.id) {
+          useStudio.getState().openSavedChat(saved);
+          const session = preferChatSession(
+            {
+              memory: live.chatMemory,
+              facts: live.chatFacts,
+              ltm: live.chatLtm,
+              tracker: live.chatTracker,
+              track: live.chatTrack,
+              authorNote: live.chatAuthorNote,
+              authorDepth: live.chatAuthorDepth,
+              revision: live.chatRevision ?? 0,
+            },
+            {
+              memory: saved.memory,
+              facts: saved.facts,
+              ltm: saved.ltm,
+              tracker: saved.tracker,
+              track: saved.track,
+              authorNote: saved.authorNote,
+              authorDepth: saved.authorDepth,
+              revision: saved.revision ?? 0,
+            },
+          );
+          const newer = (live.chatRevision ?? 0) > (saved.revision ?? 0);
+          const opened = useStudio.getState();
+          const cast = newer
+            ? live.chatCast
+            : opened.chatCast.map((member) => {
+                const previous = live.chatCast.find((item) => item.id === member.id);
+                if (previous && !lookFilled(member.card) && lookFilled(previous.card)) return previous;
+                return member;
+              });
+          useStudio.setState({
+            chatMemory: session.memory,
+            chatFacts: session.facts,
+            chatLtm: session.ltm,
+            chatTracker: session.tracker.length ? session.tracker : opened.chatTracker,
+            chatTrack: session.track,
+            chatAuthorNote: session.authorNote,
+            chatAuthorDepth: session.authorDepth,
+            chatRevision: session.revision,
+            chatCast: cast.length ? cast : opened.chatCast,
+            chatCard: newer ? live.chatCard : opened.chatCard && !lookFilled(opened.chatCard) && lookFilled(live.chatCard) ? live.chatCard : opened.chatCard,
+            chatPersona: newer ? live.chatPersona : opened.chatPersona && !lookFilled(opened.chatPersona) && lookFilled(live.chatPersona) ? live.chatPersona : opened.chatPersona,
+            chatMessages: newer ? mergeTurnImages(live.chatMessages, saved.messages) : opened.chatMessages,
+          });
+        } else if (!cancel && saved) {
+          useStudio.getState().openSavedChat(saved);
+        }
       }
       setHydrated(true);
       setSettingsReady(true);
@@ -590,7 +654,12 @@ export function Studio() {
         <header className="border-b border-border bg-surface">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
             <div>
-              <p className="font-display text-2xl font-semibold tracking-tight text-fg">Cardwright</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-display text-2xl font-semibold tracking-tight text-fg">Cardwright</p>
+                <p className="rounded-full border border-border bg-surface-2 px-2.5 py-0.5 text-xs font-semibold tracking-wide text-muted">
+                  {BUILD_LABEL}
+                </p>
+              </div>
               <p className="text-sm text-muted">Marinara character cards, from a concept or a reference picture.</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">

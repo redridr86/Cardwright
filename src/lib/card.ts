@@ -148,7 +148,9 @@ function lookFrom(data: Record<string, unknown>, extensions: Record<string, unkn
       ? extensions.chatLook
       : isRecord(data.chat_look)
         ? data.chat_look
-        : {};
+        : isRecord(data.chatLook)
+          ? data.chatLook
+          : {};
   const pick = (...keys: string[]) => {
     for (const key of keys) {
       const value = nested[key] ?? extensions[key] ?? data[key];

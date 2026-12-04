@@ -73,6 +73,7 @@ type StudioState = {
   chatKnowledgeLimit: number;
   chatAuthorNote: string;
   chatAuthorDepth: number;
+  chatRevision: number;
   chatIndex: ChatHead[];
   lorebooks: Lorebook[];
   worldbooks: Lorebook[];
@@ -149,6 +150,7 @@ type StudioState = {
     knowledgeLimit?: number;
     authorNote?: string;
     authorDepth?: number;
+    revision?: number;
   }) => void;
   setLorebooks: (lorebooks: Lorebook[]) => void;
   upsertLore: (book: Lorebook) => void;
@@ -164,6 +166,10 @@ type StudioState = {
   removePreset: (id: string) => void;
   setActivePreset: (id: string | null) => void;
 };
+
+function nextRevision(current: number | undefined) {
+  return (current ?? 0) + 1;
+}
 
 function versionRank(value: string): number {
   const match = value.trim().match(/^(\d+)(?:\.(\d+))?/);
@@ -238,6 +244,7 @@ export const useStudio = create<StudioState>()(
       chatKnowledgeLimit: 30,
       chatAuthorNote: "",
       chatAuthorDepth: 2,
+      chatRevision: 0,
       chatIndex: [],
       lorebooks: [],
       worldbooks: [],
@@ -258,7 +265,7 @@ export const useStudio = create<StudioState>()(
         const primary = chatCast[0];
         const currentChat = get().chatCard;
         const chatCard = currentChat && primary && matches(primary.id) ? cloneCard({ ...currentChat, ...patch }) : currentChat;
-        set({ card, chatCast, chatCard });
+        set({ card, chatCast, chatCard, chatRevision: "chatLook" in patch ? nextRevision(get().chatRevision) : get().chatRevision });
       },
       replaceCard: (card) => set({ card: cloneCard(card) }),
       applyGenerated: (card) => {
@@ -367,6 +374,7 @@ export const useStudio = create<StudioState>()(
           chatKnowledgeLimit: 30,
           chatAuthorNote: "",
           chatAuthorDepth: 2,
+          chatRevision: nextRevision(get().chatRevision),
         });
       },
       setChatPersona: (persona) => set({ chatPersona: persona && persona.name.trim() ? cloneCard(persona) : null }),
@@ -420,9 +428,10 @@ export const useStudio = create<StudioState>()(
           chatKnowledgeLimit: 30,
           chatAuthorNote: "",
           chatAuthorDepth: 2,
+          chatRevision: 0,
         }),
       setChatTitle: (chatTitle) => set({ chatTitle }),
-      setChatMemory: (chatMemory) => set({ chatMemory }),
+      setChatMemory: (chatMemory) => set({ chatMemory, chatRevision: nextRevision(get().chatRevision) }),
       setChatBooks: (chatLoreIds, chatWorldIds) => set({ chatLoreIds, chatWorldIds }),
       addChatMember: (id, card) => {
         const name = card.name.trim();
@@ -458,14 +467,14 @@ export const useStudio = create<StudioState>()(
       },
       setChatSpeaker: (chatSpeakerId) => set({ chatSpeakerId }),
       setChatReplyMode: (chatReplyMode) => set({ chatReplyMode }),
-      setChatFacts: (chatFacts) => set({ chatFacts }),
-      setChatLtm: (chatLtm) => set({ chatLtm }),
-      setChatTracker: (chatTracker) => set({ chatTracker }),
-      setChatTrack: (chatTrack) => set({ chatTrack }),
+      setChatFacts: (chatFacts) => set({ chatFacts, chatRevision: nextRevision(get().chatRevision) }),
+      setChatLtm: (chatLtm) => set({ chatLtm, chatRevision: nextRevision(get().chatRevision) }),
+      setChatTracker: (chatTracker) => set({ chatTracker, chatRevision: nextRevision(get().chatRevision) }),
+      setChatTrack: (chatTrack) => set({ chatTrack, chatRevision: nextRevision(get().chatRevision) }),
       setChatKnowledge: (chatKnowledge) => set({ chatKnowledge }),
       setChatKnowledgeLimit: (chatKnowledgeLimit) => set({ chatKnowledgeLimit }),
-      setChatAuthorNote: (chatAuthorNote) => set({ chatAuthorNote }),
-      setChatAuthorDepth: (chatAuthorDepth) => set({ chatAuthorDepth: Math.max(0, Math.min(12, Math.round(chatAuthorDepth))) }),
+      setChatAuthorNote: (chatAuthorNote) => set({ chatAuthorNote, chatRevision: nextRevision(get().chatRevision) }),
+      setChatAuthorDepth: (chatAuthorDepth) => set({ chatAuthorDepth: Math.max(0, Math.min(12, Math.round(chatAuthorDepth))), chatRevision: nextRevision(get().chatRevision) }),
       keepFactsOnCard: () => {
         const facts = get().chatFacts.map((fact) => fact.text.trim()).filter(Boolean).join("\n");
         const primary = get().chatCast[0];
@@ -498,7 +507,7 @@ export const useStudio = create<StudioState>()(
           chatCast: cast,
           chatSpeakerId: chat.speakerId || cast[0]?.id || chat.cardKey || "primary",
           chatReplyMode: chat.replyMode || "pick",
-          chatFacts: chat.facts?.length ? chat.facts : factsFromText(chat.card.longMemory ?? ""),
+          chatFacts: Array.isArray(chat.facts) ? chat.facts : factsFromText(chat.card.longMemory ?? ""),
           chatLtm: chat.ltm !== false,
           chatTracker: trackerRows(cast.map((member) => ({ id: member.id, name: member.card.name })), chat.tracker ?? []),
           chatTrack: chat.track !== false,
@@ -506,6 +515,7 @@ export const useStudio = create<StudioState>()(
           chatKnowledgeLimit: limit,
           chatAuthorNote: chat.authorNote ?? "",
           chatAuthorDepth: typeof chat.authorDepth === "number" ? chat.authorDepth : 2,
+          chatRevision: typeof chat.revision === "number" ? chat.revision : 0,
         });
       },
       setLorebooks: (lorebooks) => set({ lorebooks }),
@@ -538,6 +548,7 @@ export const useStudio = create<StudioState>()(
               ? get().shelf.map((item) => (item.id === key ? { ...item, card: cloneCard({ ...item.card, chatLook: look }), updatedAt: Date.now() } : item))
               : get().shelf,
           chatCast: get().chatCast.map((member, index) => (index === 0 || member.id === key ? { ...member, card: cloneCard({ ...member.card, chatLook: look }) } : member)),
+          chatRevision: nextRevision(get().chatRevision),
         });
       },
       patchMemberLook: (id, look) => {
@@ -552,6 +563,7 @@ export const useStudio = create<StudioState>()(
           card: id === "editor" || state.cardDraftId === id ? { ...state.card, chatLook: look } : state.card,
           shelf: shelfHit ? state.shelf.map((item) => (item.id === id ? { ...item, card: cloneCard({ ...item.card, chatLook: look }), updatedAt: Date.now() } : item)) : state.shelf,
           personas: personaHit ? state.personas.map((item) => (item.id === id ? { ...item, card: cloneCard({ ...item.card, chatLook: look }), updatedAt: Date.now() } : item)) : state.personas,
+          chatRevision: nextRevision(state.chatRevision),
         });
       },
       setPresets: (presets) => set({ presets }),
@@ -611,6 +623,7 @@ export const useStudio = create<StudioState>()(
         chatKnowledgeLimit: state.chatKnowledgeLimit,
         chatAuthorNote: state.chatAuthorNote,
         chatAuthorDepth: state.chatAuthorDepth,
+        chatRevision: state.chatRevision,
         theme: state.theme,
         activePresetId: state.activePresetId,
       }),

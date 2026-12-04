@@ -1,9 +1,10 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { BUILD_LABEL } from "@/lib/build";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Cardwright";
+const APP_NAME = `Cardwright · ${BUILD_LABEL}`;
 
 export const Route = createRootRoute({
   head: () => ({

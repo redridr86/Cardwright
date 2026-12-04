@@ -101,6 +101,9 @@ test("chat colors round-trip and reject unsafe values", () => {
   assert.equal(lookOf(card.chatLook).boxColor.startsWith("linear-gradient"), true);
   const again = cardFromUnknown(toCharacterCardV2(card));
   assert.equal(again.chatLook.nameColor, "#e8b86d");
+  const plain = cardFromUnknown({ name: "Ivo", chatLook: { nameColor: "#112233", dialogueColor: "", boxColor: "#abcdef" } });
+  assert.equal(plain.chatLook.nameColor, "#112233");
+  assert.equal(plain.chatLook.boxColor, "#abcdef");
   const parts = splitDialogue('She said "stay" and *waited*.');
   assert.deepEqual(parts.map((part) => part.kind), ["plain", "talk", "plain", "act", "plain"]);
 });

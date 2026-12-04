@@ -73,7 +73,7 @@ func main() {
 		AutoFocus: true,
 		DataPath:  cacheDir(),
 		WindowOptions: webview2.WindowOptions{
-			Title:  "Cardwright",
+			Title:  windowTitle(),
 			Width:  1280,
 			Height: 900,
 			Center: true,
@@ -90,6 +90,18 @@ func main() {
 }
 
 var appWindow webview2.WebView
+
+func windowTitle() string {
+	raw, err := fs.ReadFile(content, "www/build.txt")
+	if err != nil {
+		return "Cardwright"
+	}
+	n := strings.TrimSpace(string(raw))
+	if n == "" {
+		return "Cardwright"
+	}
+	return "Cardwright · Build " + n
+}
 
 func listenLocal() (net.Listener, error) {
 	if listener, err := net.Listen("tcp", "127.0.0.1:47331"); err == nil {
